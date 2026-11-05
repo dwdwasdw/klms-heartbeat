@@ -1,0 +1,62 @@
+name: heartbeat
+
+# 이 저장소는 public이어야 해요 (environment 대기 타이머는 무료 계정에서 public 저장소만 지원).
+# 쿠키는 여기 없어요. 여기서 하는 일은 private 저장소의 수집기를 1시간마다 실행시키는 것뿐이에요.
+#
+# 흐름: wait(60분 대기, Actions 시간 0분) → tick(수집기 실행 + 다음 체인 실행) → wait → ...
+# cron은 체인이 끊겼을 때만 다시 살리는 안전장치예요.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 */2 * * *"
+
+permissions:
+  actions: write
+
+env:
+  COLLECTOR_REPO: dwdwasdw/klms-assistant
+  COLLECTOR_WORKFLOW: collect.yml
+
+jobs:
+  # cron으로 깨어났을 때: 체인이 살아 있으면 아무것도 안 하고, 끊겼으면 다시 시작
+  restart:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 체인 상태 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COLLECTOR_TOKEN: ${{ secrets.COLLECTOR_TOKEN }}
+        run: |
+          active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/chain.yml/runs?event=workflow_dispatch&per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$active" -gt 0 ]; then
+            echo "체인 살아 있음 ($active개 진행 중)"
+            exit 0
+          fi
+          echo "체인 끊김 → 수집기 바로 실행하고 체인 다시 시작"
+          GH_TOKEN="$COLLECTOR_TOKEN" gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/chain.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+
+  wait:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: heartbeat-wait   # 여기서 60분 대기
+    steps:
+      - run: echo "60분 대기 끝"
+
+  tick:
+    needs: wait
+    runs-on: ubuntu-latest
+    steps:
+      - name: 다음 체인 예약
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/chain.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+      - name: 수집기 실행
+        env:
+          GH_TOKEN: ${{ secrets.COLLECTOR_TOKEN }}
+        run: |
+          gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main
+          echo "수집기 실행 요청함"
