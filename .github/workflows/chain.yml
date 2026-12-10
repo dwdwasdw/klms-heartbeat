@@ -29,8 +29,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COLLECTOR_TOKEN: ${{ secrets.COLLECTOR_TOKEN }}
         run: |
+          # 2시간 넘게 안 끝난 실행은 GitHub 쪽에서 멈춘 유령 실행이라 살아 있는 체인으로 치지 않음
+          # (정상 체인은 60분 대기 + 몇 초라서 2시간 안에 끝남)
           active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/chain.yml/runs?event=workflow_dispatch&per_page=20" \
-            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            --jq '[.workflow_runs[] | select(.status != "completed" and (.created_at | fromdateiso8601) > (now - 7200))] | length')
           if [ "$active" -gt 0 ]; then
             echo "체인 살아 있음 ($active개 진행 중)"
             exit 0
