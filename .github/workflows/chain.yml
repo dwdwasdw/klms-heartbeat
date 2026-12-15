@@ -8,8 +8,10 @@ name: heartbeat
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "41 */2 * * *"
+  # 시험 기간(2026-12)에는 체인을 멈추고 예약 재시작도 꺼 둠.
+  # 다시 켜려면 아래 두 줄의 주석을 풀고 이 워크플로를 한 번 Run workflow 하면 돼요.
+  # schedule:
+  #   - cron: "41 */2 * * *"
 
 permissions:
   actions: write
