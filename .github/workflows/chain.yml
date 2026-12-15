@@ -5,6 +5,7 @@ name: heartbeat
 #
 # 흐름: wait(60분 대기, Actions 시간 0분) → tick(수집기 실행 + 다음 체인 실행) → wait → ...
 # cron은 체인이 끊겼을 때만 다시 살리는 안전장치예요.
+# 시험 시간에는 수집기가 자동 실행을 건너뛰어요 (구간 목록: klms-assistant의 exam-blackout.txt).
 
 on:
   workflow_dispatch:
@@ -38,7 +39,7 @@ jobs:
             exit 0
           fi
           echo "체인 끊김 → 수집기 바로 실행하고 체인 다시 시작"
-          GH_TOKEN="$COLLECTOR_TOKEN" gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main
+          GH_TOKEN="$COLLECTOR_TOKEN" gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main -f "inputs[auto]=true"
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/chain.yml/dispatches" -f ref="$GITHUB_REF_NAME"
 
   wait:
@@ -60,5 +61,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.COLLECTOR_TOKEN }}
         run: |
-          gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main
+          # auto=true: 시험 시간(수집기 저장소의 exam-blackout.txt)이면 수집기가 알아서 건너뜀
+          gh api -X POST "repos/$COLLECTOR_REPO/actions/workflows/$COLLECTOR_WORKFLOW/dispatches" -f ref=main -f "inputs[auto]=true"
           echo "수집기 실행 요청함"
